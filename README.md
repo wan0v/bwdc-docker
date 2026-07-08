@@ -1,43 +1,35 @@
-# bwdc-cli in Docker (LDAP-Sync, rein Env-Var-gesteuert)
+# bwdc-cli in Docker (LDAP Sync, purely env-var driven)
 
 ## Setup
-
 ```bash
 cp .env.example .env
-# .env mit echten Werten befüllen
+# fill .env with real values
 docker compose up -d --build
 docker compose logs -f
 ```
+The container:
+1. logs in on startup with `BW_CLIENTID` / `BW_CLIENTSECRET`,
+2. builds the internal `data.json` entirely from the env variables (LDAP connection, attributes, user/group filters),
+3. sets the LDAP bind password securely via `bwdc config ldap.password --secretenv`,
+4. runs `bwdc test` once (shows in the logs who would be synced),
+5. then runs permanently in a loop, executing a real `bwdc sync` every `SYNC_INTERVAL_MINUTES`.
 
-Der Container:
-1. loggt sich beim Start mit `BW_CLIENTID` / `BW_CLIENTSECRET` ein,
-2. baut die interne `data.json` komplett aus den Env-Variablen (LDAP-Verbindung, Attribute, User-/Gruppen-Filter),
-3. setzt das LDAP-Bind-Passwort sicher über `bwdc config ldap.password --secretenv`,
-4. führt einmalig `bwdc test` aus (zeigt in den Logs, wer synchronisiert würde),
-5. läuft danach dauerhaft in einer Schleife und führt alle `SYNC_INTERVAL_MINUTES` einen echten `bwdc sync` aus.
-
-## Der User-Filter
-
-`SYNC_USER_FILTER` ist ein normaler LDAP-Filter-Ausdruck. Beispiele:
-
+## The user filter
+`SYNC_USER_FILTER` is a normal LDAP filter expression. Examples:
 ```
-# Nur Mitglieder einer bestimmten Gruppe
+# Only members of a specific group
 (&(objectClass=inetOrgPerson)(memberOf=cn=bitwarden-users,ou=groups,dc=example,dc=com))
-
-# Nur aktive Mitarbeiter (kein Deaktivierungs-Flag gesetzt)
+# Only active employees (no deactivation flag set)
 (&(objectClass=inetOrgPerson)(!(employeeStatus=inactive)))
 ```
+**Important:** Without a filter, bwdc tries to sync *all* LDAP users. If that exceeds your Bitwarden seat limit, the sync fails without a meaningful error message.
 
-**Wichtig:** Ohne Filter versucht bwdc, *alle* LDAP-User zu synchronisieren. Übersteigt das euer Bitwarden-Seat-Limit, schlägt der Sync ohne aussagekräftige Fehlermeldung fehl.
+## Important limitations (please read before production use)
+- **No official Docker image**: Bitwarden itself does not maintain a container for `bwdc` (that was an explicit decision in the project). This setup downloads the official Linux release binary and wraps it.
+- **Secrets are stored in plaintext in the volume**: Without an OS keychain (not available in the container), `bwdc` stores passwords/tokens in plaintext in `/data/data.json` (`BITWARDENCLI_CONNECTOR_PLAINTEXT_SECRETS=true`). Secure the Docker volume accordingly (filesystem permissions, backup encryption, don't share secrets in log output).
+- **`directory 0` = LDAP/AD**: The index for the directory type (0 = "Active Directory / any other generic LDAP directory", the `LDAP_AD` flag then distinguishes between AD and generic LDAP) is based on reverse-engineered community sources (GitHub issues) and the `bwdc` source code, not on official documentation for this exact value. After the first start, be sure to check with `docker compose exec bwdc bwdc test --pretty` whether the expected users/groups come back.
+- **No built-in sync loop in bwdc itself**: The CLI only knows a one-time `bwdc sync`. The interval handling (`SYNC_INTERVAL_MINUTES`) is handled by the `entrypoint.sh` script via a `sleep` loop, not by bwdc itself.
+- **Version status**: `BWDC_VERSION` in the `compose.yml` build arg currently points to `2026.4.0`. New releases: https://github.com/bitwarden/directory-connector/releases – field names in `data.json` may change between major version jumps.
 
-## Wichtige Einschränkungen (bitte vor Produktivbetrieb lesen)
-
-- **Kein offizielles Docker-Image**: Bitwarden pflegt selbst keinen Container für `bwdc` (das wurde im Projekt explizit so entschieden). Dieses Setup lädt das offizielle Linux-Release-Binary herunter und wrappt es.
-- **Secrets liegen als Klartext im Volume**: Ohne OS-Keychain (im Container nicht verfügbar) speichert `bwdc` Passwörter/Tokens plaintext in `/data/data.json` (`BITWARDENCLI_CONNECTOR_PLAINTEXT_SECRETS=true`). Das Docker-Volume entsprechend absichern (Dateisystem-Berechtigungen, Backup-Verschlüsselung, keine Secrets in Log-Ausgaben teilen).
-- **`directory 0` = LDAP/AD**: Der Index für den Directory-Typ (0 = "Active Directory / jede andere LDAP-Directory", das `LDAP_AD`-Flag unterscheidet dann zwischen AD und generischem LDAP) basiert auf reverse-engineerten Community-Quellen (GitHub Issues) und dem `bwdc`-Quellcode, nicht auf offizieller Doku für diesen exakten Wert. Nach dem ersten Start unbedingt mit `docker compose exec bwdc bwdc test --pretty` prüfen, ob die erwarteten User/Gruppen zurückkommen.
-- **Keine eingebaute Sync-Schleife in bwdc selbst**: Die CLI kennt nur einen einmaligen `bwdc sync`. Das Intervall-Handling (`SYNC_INTERVAL_MINUTES`) übernimmt das `entrypoint.sh`-Script per `sleep`-Schleife, nicht bwdc selbst.
-- **Versionsstand**: `BWDC_VERSION` im `compose.yml`-Build-Arg zeigt aktuell auf `2026.4.0`. Neue Releases: https://github.com/bitwarden/directory-connector/releases – Feldnamen in `data.json` können sich zwischen größeren Versionssprüngen ändern.
-
-## Alle verfügbaren Env-Variablen
-
-Siehe `.env.example` – jede dort gesetzte Variable ist im `compose.yml` verdrahtet, es muss also nach der Ersteinrichtung keine Datei mehr manuell im Container editiert werden.
+## All available env variables
+See `.env.example` – every variable set there is wired into `compose.yml`, so no file needs to be manually edited inside the container after initial setup.
