@@ -1,0 +1,56 @@
+services:
+  bwdc:
+    build:
+      context: .
+      args:
+        BWDC_VERSION: "2026.4.0"
+    image: bwdc-cli:local
+    container_name: bwdc
+    restart: unless-stopped
+    environment:
+      # --- Bitwarden / Vaultwarden Login ---
+      BW_SERVER: "${BW_SERVER:-}"
+      BW_CLIENTID: "${BW_CLIENTID}"
+      BW_CLIENTSECRET: "${BW_CLIENTSECRET}"
+
+      # --- LDAP-Verbindung ---
+      LDAP_HOSTNAME: "${LDAP_HOSTNAME}"
+      LDAP_PORT: "${LDAP_PORT:-636}"
+      LDAP_SSL: "${LDAP_SSL:-true}"
+      LDAP_SSL_ALLOW_UNAUTHORIZED: "${LDAP_SSL_ALLOW_UNAUTHORIZED:-false}"
+      LDAP_SSL_CA_PATH: "${LDAP_SSL_CA_PATH:-}"
+      LDAP_AD: "${LDAP_AD:-false}"
+      LDAP_ROOTPATH: "${LDAP_ROOTPATH}"
+      LDAP_USERNAME: "${LDAP_USERNAME}"
+      LDAP_PASSWORD: "${LDAP_PASSWORD}"
+
+      # --- Sync-Verhalten ---
+      SYNC_USERS: "${SYNC_USERS:-true}"
+      SYNC_GROUPS: "${SYNC_GROUPS:-false}"
+      SYNC_INTERVAL_MINUTES: "${SYNC_INTERVAL_MINUTES:-60}"
+      SYNC_REMOVE_DISABLED: "${SYNC_REMOVE_DISABLED:-false}"
+      SYNC_OVERWRITE_EXISTING: "${SYNC_OVERWRITE_EXISTING:-false}"
+      SYNC_USE_EMAIL_PREFIX_SUFFIX: "${SYNC_USE_EMAIL_PREFIX_SUFFIX:-false}"
+
+      # --- LDAP-Pfade & Attribute ---
+      SYNC_USER_PATH: "${SYNC_USER_PATH:-}"
+      SYNC_GROUP_PATH: "${SYNC_GROUP_PATH:-}"
+      SYNC_USER_OBJECTCLASS: "${SYNC_USER_OBJECTCLASS:-inetOrgPerson}"
+      SYNC_GROUP_OBJECTCLASS: "${SYNC_GROUP_OBJECTCLASS:-groupOfNames}"
+      SYNC_USER_EMAIL_ATTRIBUTE: "${SYNC_USER_EMAIL_ATTRIBUTE:-mail}"
+      SYNC_GROUP_NAME_ATTRIBUTE: "${SYNC_GROUP_NAME_ATTRIBUTE:-cn}"
+      SYNC_MEMBER_ATTRIBUTE: "${SYNC_MEMBER_ATTRIBUTE:-member}"
+      SYNC_EMAIL_PREFIX_ATTRIBUTE: "${SYNC_EMAIL_PREFIX_ATTRIBUTE:-uid}"
+      SYNC_CREATION_DATE_ATTRIBUTE: "${SYNC_CREATION_DATE_ATTRIBUTE:-createTimestamp}"
+      SYNC_REVISION_DATE_ATTRIBUTE: "${SYNC_REVISION_DATE_ATTRIBUTE:-modifyTimestamp}"
+
+      # --- Der gewünschte User-Filter (LDAP-Filter-Syntax) ---
+      SYNC_USER_FILTER: "${SYNC_USER_FILTER}"
+      SYNC_GROUP_FILTER: "${SYNC_GROUP_FILTER:-}"
+    volumes:
+      - bwdc-data:/data
+      # Falls LDAP_SSL_CA_PATH gesetzt wird, das CA-Zertifikat zusätzlich mounten:
+      # - ./certs/ldap-ca.crt:/data/ldap-ca.crt:ro
+
+volumes:
+  bwdc-data:
